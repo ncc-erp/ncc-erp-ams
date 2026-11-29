@@ -41,27 +41,22 @@ class SendCheckinMail implements ShouldQueue
      */
     public function handle()
     {
-        try {
-            $user_name = explode('@', $this->user_email)[0];
-            $message = KomuMessages::assetCheckin($this->data);
+        $context = ['job' => 'SendCheckinMail', 'email' => $this->user_email];
+        
+        // Send email
+        $ccEmails = [Setting::first()->admin_cc_email];
+        $mailSuccess = MailService::sendMail(
+            new CheckinMail($this->data),
+            $this->user_email,
+            $ccEmails,
+            'checkin',
+            'Asset Checkin Notification'
+        );
 
-            Log::debug("[SendCheckinMail] Username to send Komu: " . $user_name);
-
-            // Send Komu message
-            KomuService::sendMessage($user_name, $message);
-            
-            // Send mail with logging
-            $ccEmails = [Setting::first()->admin_cc_email];
-            MailService::sendMail(
-                new CheckinMail($this->data), 
-                $this->user_email, 
-                $ccEmails,
-                'checkin',
-                'Asset Checkin Notification'
-            );
-            
-        } catch (\Exception $e) {
-            \Log::error('SendCheckinMail: ' . $e->getMessage());
+        if ($mailSuccess) {
+            Log::info("[Job] Email sent successfully", $context);
+        } else {
+            Log::error("[Job] Email failed", $context);
         }
     }
 }

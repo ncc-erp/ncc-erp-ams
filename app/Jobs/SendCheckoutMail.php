@@ -1,10 +1,8 @@
 <?php
 namespace App\Jobs;
 
-use App\Helpers\KomuMessages;
 use App\Mail\CheckoutMail;
 use App\Models\Setting;
-use App\Services\KomuService;
 use App\Services\MailService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -13,6 +11,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
+
 class SendCheckoutMail implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
@@ -27,7 +26,7 @@ class SendCheckoutMail implements ShouldQueue
      */
     public function __construct($data, $user_email)
     {
-        $this->data       = $data;
+        $this->data = $data;
         $this->user_email = $user_email;
     }
 
@@ -38,27 +37,22 @@ class SendCheckoutMail implements ShouldQueue
      */
     public function handle()
     {
-        try {
-            $user_name = explode('@', $this->user_email)[0];
-            $message   = KomuMessages::assetCheckout($this->data);
+        $context = ['job' => 'SendCheckoutMail', 'email' => $this->user_email];
+        
+        // Send email
+        $ccEmails = [Setting::first()->admin_cc_email];
+        $mailSuccess = MailService::sendMail(
+            new CheckoutMail($this->data),
+            $this->user_email,
+            $ccEmails,
+            'checkout',
+            'Asset Checkout Notification'
+        );
 
-            Log::debug("[SendCheckoutMail] Sending tool check-in notification to: " . $user_name);
-
-            // Send Komu message
-            KomuService::sendMessage($user_name, $message);
-
-            // Send mail with logging
-            $ccEmails = [Setting::first()->admin_cc_email];
-            MailService::sendMail(
-                new CheckoutMail($this->data), 
-                $this->user_email,
-                $ccEmails,
-                'checkout',
-                'Asset Checkout Notification'
-            );
-            
-        } catch (\Exception $e) {
-            Log::error('SendCheckoutMail: ' . $e->getMessage());
+        if ($mailSuccess) {
+            Log::info("[Job] Email sent successfully", $context);
+        } else {
+            Log::error("[Job] Email failed", $context);
         }
     }
 }

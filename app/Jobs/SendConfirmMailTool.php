@@ -1,9 +1,7 @@
 <?php
 namespace App\Jobs;
 
-use App\Helpers\KomuMessages;
 use App\Mail\ConfirmMailTool;
-use App\Services\KomuService;
 use App\Services\MailService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -27,7 +25,7 @@ class SendConfirmMailTool implements ShouldQueue
      */
     public function __construct($data, $it_ncc_email)
     {
-        $this->data         = $data;
+        $this->data = $data;
         $this->it_ncc_email = $it_ncc_email;
     }
 
@@ -38,28 +36,21 @@ class SendConfirmMailTool implements ShouldQueue
      */
     public function handle()
     {
-        try {
-          // Extract username from email
-            $user_name = explode('@', $this->it_ncc_email)[0];
-            $message   = KomuMessages::confirmToolCheckout($this->data);
+        $context = ['job' => 'SendConfirmMailTool', 'email' => $this->it_ncc_email];
+        
+        // Send email
+        $mailSuccess = MailService::sendMail(
+            new ConfirmMailTool($this->data),
+            $this->it_ncc_email,
+            [],
+            'confirm_tool',
+            'Confirm Tool Request'
+        );
 
-            Log::debug("[SendConfirmMailTool / handle] Raw email: " . $this->it_ncc_email);
-            Log::debug("[SendConfirmMailTool / handle] Raw username is extracted from email: " . $user_name);
-
-            // Send Komu message
-            KomuService::sendMessage($user_name, $message);
-            
-            // Send mail with logging
-            MailService::sendMail(
-                new ConfirmMailTool($this->data), 
-                $this->it_ncc_email, 
-                [],
-                'confirm_tool',
-                'Confirm Tool Request'
-            );
-            
-        } catch (\Exception $e) {
-            Log::error('SendConfirmMailTool: ' . $e->getMessage());
+        if ($mailSuccess) {
+            Log::info("[Job] Email sent successfully", $context);
+        } else {
+            Log::error("[Job] Email failed", $context);
         }
     }
 }
