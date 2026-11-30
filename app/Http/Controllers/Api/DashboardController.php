@@ -36,7 +36,11 @@ class DashboardController extends Controller
             $locations = $this->dashboardService->getAllLocaltions($request->purchase_date_from, $request->purchase_date_to);
 
             // Calculate total devices by location
-            $locations = $this->dashboardService->mapCategoryToLocation($locations);
+            $locations = $this->dashboardService->mapCategoryToLocation(
+                $locations,
+                $request->purchase_date_from,
+                $request->purchase_date_to
+            );
 
             // Calculate total devices NCC
             $locations = $this->dashboardService->countCategoryOfNCC(
