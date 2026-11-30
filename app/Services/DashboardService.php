@@ -11,20 +11,63 @@ use App\Models\Asset;
 use App\Models\Accessory;
 use App\Models\Consumable;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class DashboardService
 {
-    public function mapCategoryToLocation($locations)
+    public function mapCategoryToLocation($locations, $purchase_date_from = null, $purchase_date_to = null)
     {
-
         $categories = Category::select([
             'id',
             'name',
             'category_type'
         ])->get();
-        return ($locations->map(function ($location) use ($categories) {
-            return $this->addCategoriesToLocation($location, $categories);
-        }));
+        $statusLabels = Statuslabel::select([
+            'id',
+            'name',
+        ])->get();
+
+        $locationIds = $locations->pluck('id')->filter()->values()->all();
+        $counts = $this->categoryCountsByLocation($locationIds, $purchase_date_from, $purchase_date_to);
+
+        return $locations->map(function ($location) use ($categories, $statusLabels, $counts) {
+            $locationId = $location->id;
+            $location['categories'] = $categories->map(function ($category) use ($locationId, $statusLabels, $counts) {
+                $snapshot = clone $category;
+                $categoryId = $snapshot->id;
+                $bucket = function ($type) use ($counts, $locationId, $categoryId) {
+                    return $counts[$type][$locationId][$categoryId] ?? ['total' => 0, 'status' => []];
+                };
+                $assets = $bucket('assets');
+                $consumables = $bucket('consumables');
+                $accessories = $bucket('accessories');
+                $tools = $bucket('tools');
+                $signatures = $bucket('digital_signatures');
+                $clientAssets = $bucket('client_assets');
+
+                $snapshot->assets_count = $assets['total'];
+                $snapshot->consumables_count = $consumables['total'];
+                $snapshot->accessories_count = $accessories['total'];
+                $snapshot->tools_count = $tools['total'];
+                $snapshot->digital_signatures_count = $signatures['total'];
+                $snapshot->client_assets_count = $clientAssets['total'];
+                $snapshot->status_labels = $statusLabels->map(function ($label) use ($assets, $consumables, $accessories, $tools, $signatures, $clientAssets) {
+                    $copy = clone $label;
+                    $statusId = $copy->id;
+                    $copy->assets_count = $assets['status'][$statusId] ?? 0;
+                    $copy->consumables_count = $consumables['status'][$statusId] ?? 0;
+                    $copy->accessories_count = $accessories['status'][$statusId] ?? 0;
+                    $copy->tools_count = $tools['status'][$statusId] ?? 0;
+                    $copy->digital_signatures_count = $signatures['status'][$statusId] ?? 0;
+                    $copy->client_assets_count = $clientAssets['status'][$statusId] ?? 0;
+                    return $copy;
+                });
+
+                return $snapshot;
+            });
+
+            return $location;
+        });
     }
 
     public function addCategoriesToLocation($location, $categories)
@@ -149,130 +192,121 @@ class DashboardService
             $manager_location = json_decode($user->manager_location, true);
             $locations = Location::select(['id', 'name'])->whereIn('id', $manager_location);
         }
-        if ($purchase_date_from == null && $purchase_date_to == null) {
-            $locations = $locations->withCount(
-                [
-                    'rtd_assets as assets_count',
-                    'rtd_consumables as consumables_count',
-                    'rtd_accessories as accessories_count',
-                    'rtd_tools as tools_count',
-                    'rtd_digital_signatures as digital_signatures_count',
-                    'rtd_client_assets as client_assets_count',
-                ]
-            )->get();
-        } else {
-            $locations =  $locations->with('rtd_assets', function ($query) use ($purchase_date_from, $purchase_date_to) {
-                if (!is_null($purchase_date_from)) {
-                    $query = $query->where('purchase_date', '>=', $purchase_date_from);
-                }
-                if (!is_null($purchase_date_to)) {
-                    $query = $query->where('purchase_date', '<=', $purchase_date_to);
-                }
-                return $query;
-            })
-                ->with('rtd_consumables', function ($query) use ($purchase_date_from, $purchase_date_to) {
-                    if (!is_null($purchase_date_from)) {
-                        $query = $query->where('purchase_date', '>=', $purchase_date_from);
-                    }
-                    if (!is_null($purchase_date_to)) {
-                        $query = $query->where('purchase_date', '<=', $purchase_date_to);
-                    }
-                    return $query;
-                })
-                ->with('rtd_accessories', function ($query) use ($purchase_date_from, $purchase_date_to) {
-                    if (!is_null($purchase_date_from)) {
-                        $query = $query->where('purchase_date', '>=', $purchase_date_from);
-                    }
-                    if (!is_null($purchase_date_to)) {
-                        $query = $query->where('purchase_date', '<=', $purchase_date_to);
-                    }
-                    return $query;
-                })
-                ->with('rtd_tools', function ($query) use ($purchase_date_from, $purchase_date_to) {
-                    if (!is_null($purchase_date_from)) {
-                        $query = $query->where('purchase_date', '>=', $purchase_date_from);
-                    }
-                    if (!is_null($purchase_date_to)) {
-                        $query = $query->where('purchase_date', '<=', $purchase_date_to);
-                    }
-                    return $query;
-                })
-                ->with('rtd_digital_signatures', function ($query) use ($purchase_date_from, $purchase_date_to) {
-                    if (!is_null($purchase_date_from)) {
-                        $query = $query->where('purchase_date', '>=', $purchase_date_from);
-                    }
-                    if (!is_null($purchase_date_to)) {
-                        $query = $query->where('purchase_date', '<=', $purchase_date_to);
-                    }
-                    return $query;
-                })
-                ->with('rtd_client_assets', function ($query) use ($purchase_date_from, $purchase_date_to) {
-                    if (!is_null($purchase_date_from)) {
-                        $query = $query->where('purchase_date', '>=', $purchase_date_from);
-                    }
-                    if (!is_null($purchase_date_to)) {
-                        $query = $query->where('purchase_date', '<=', $purchase_date_to);
-                    }
-                    return $query;
-                })
-                ->withCount([
-                    'rtd_assets as assets_count' => function ($query) use ($purchase_date_from, $purchase_date_to) {
-                        if (!is_null($purchase_date_from)) {
-                            $query = $query->where('purchase_date', '>=', $purchase_date_from);
-                        }
-                        if (!is_null($purchase_date_to)) {
-                            $query = $query->where('purchase_date', '<=', $purchase_date_to);
-                        }
-                        return $query;
-                    },
-                    'rtd_consumables as consumables_count' => function ($query) use ($purchase_date_from, $purchase_date_to) {
-                        if (!is_null($purchase_date_from)) {
-                            $query = $query->where('purchase_date', '>=', $purchase_date_from);
-                        }
-                        if (!is_null($purchase_date_to)) {
-                            $query = $query->where('purchase_date', '<=', $purchase_date_to);
-                        }
-                        return $query;
-                    },
-                    'rtd_accessories as accessories_count' => function ($query) use ($purchase_date_from, $purchase_date_to) {
-                        if (!is_null($purchase_date_from)) {
-                            $query = $query->where('purchase_date', '>=', $purchase_date_from);
-                        }
-                        if (!is_null($purchase_date_to)) {
-                            $query = $query->where('purchase_date', '<=', $purchase_date_to);
-                        }
-                        return $query;
-                    },
-                    'rtd_tools as tools_count' => function ($query) use ($purchase_date_from, $purchase_date_to) {
-                        if (!is_null($purchase_date_from)) {
-                            $query = $query->where('purchase_date', '>=', $purchase_date_from);
-                        }
-                        if (!is_null($purchase_date_to)) {
-                            $query = $query->where('purchase_date', '<=', $purchase_date_to);
-                        }
-                        return $query;
-                    },
-                    'rtd_digital_signatures as digital_signatures_count' => function ($query) use ($purchase_date_from, $purchase_date_to) {
-                        if (!is_null($purchase_date_from)) {
-                            $query = $query->where('purchase_date', '>=', $purchase_date_from);
-                        }
-                        if (!is_null($purchase_date_to)) {
-                            $query = $query->where('purchase_date', '<=', $purchase_date_to);
-                        }
-                        return $query;
-                    },
-                    'rtd_client_assets as client_assets_count' => function ($query) use ($purchase_date_from, $purchase_date_to) {
-                        if (!is_null($purchase_date_from)) {
-                            $query = $query->where('purchase_date', '>=', $purchase_date_from);
-                        }
-                        if (!is_null($purchase_date_to)) {
-                            $query = $query->where('purchase_date', '<=', $purchase_date_to);
-                        }
-                        return $query;
-                    },
-                ])->get();
+        $purchaseDate = function ($query) use ($purchase_date_from, $purchase_date_to) {
+            if (!is_null($purchase_date_from)) {
+                $query->where('purchase_date', '>=', $purchase_date_from);
+            }
+            if (!is_null($purchase_date_to)) {
+                $query->where('purchase_date', '<=', $purchase_date_to);
+            }
+        };
+
+        return $locations->withCount([
+            'rtd_assets as assets_count' => $purchaseDate,
+            'rtd_consumables as consumables_count' => $purchaseDate,
+            'rtd_accessories as accessories_count' => $purchaseDate,
+            'rtd_tools as tools_count' => $purchaseDate,
+            'rtd_digital_signatures as digital_signatures_count' => $purchaseDate,
+            'rtd_client_assets as client_assets_count' => $purchaseDate,
+        ])->get();
+    }
+
+    /**
+     * One grouped count per inventory table. The number of queries stays fixed
+     * as locations, categories, and rows grow.
+     */
+    private function categoryCountsByLocation(array $locationIds, $purchaseDateFrom, $purchaseDateTo)
+    {
+        $empty = [
+            'assets' => [],
+            'consumables' => [],
+            'accessories' => [],
+            'tools' => [],
+            'digital_signatures' => [],
+            'client_assets' => [],
+        ];
+        if ($locationIds === []) {
+            return $empty;
         }
-        return $locations;
+
+        $empty['assets'] = $this->groupAssetCounts($locationIds, $purchaseDateFrom, $purchaseDateTo, false);
+        $empty['client_assets'] = $this->groupAssetCounts($locationIds, $purchaseDateFrom, $purchaseDateTo, true);
+        $empty['tools'] = $this->groupDirectCounts(Tool::query(), 'tools', $locationIds, $purchaseDateFrom, $purchaseDateTo, true);
+        $empty['digital_signatures'] = $this->groupDirectCounts(DigitalSignatures::query(), 'digital_signatures', $locationIds, $purchaseDateFrom, $purchaseDateTo, true);
+        $empty['accessories'] = $this->groupDirectCounts(Accessory::query(), 'accessories', $locationIds, $purchaseDateFrom, $purchaseDateTo, false);
+        $empty['consumables'] = $this->groupDirectCounts(Consumable::query(), 'consumables', $locationIds, $purchaseDateFrom, $purchaseDateTo, false);
+
+        return $empty;
+    }
+
+    private function groupAssetCounts(array $locationIds, $purchaseDateFrom, $purchaseDateTo, $external)
+    {
+        $query = Asset::query()
+            ->join('models', 'models.id', '=', 'assets.model_id')
+            ->whereIn('assets.rtd_location_id', $locationIds)
+            ->where('assets.is_external', '=', $external ? 1 : 0);
+        $this->limitPurchaseDate($query, 'assets.purchase_date', $purchaseDateFrom, $purchaseDateTo);
+
+        $rows = $query->groupBy('assets.rtd_location_id', 'models.category_id', 'assets.status_id')
+            ->select([
+                'assets.rtd_location_id as location_id',
+                'models.category_id',
+                'assets.status_id',
+                DB::raw('COUNT(*) as total'),
+            ])
+            ->get();
+
+        return $this->indexGroupedCounts($rows, true);
+    }
+
+    private function groupDirectCounts($query, $table, array $locationIds, $purchaseDateFrom, $purchaseDateTo, $withStatus)
+    {
+        $query->whereIn($table.'.location_id', $locationIds);
+        $this->limitPurchaseDate($query, $table.'.purchase_date', $purchaseDateFrom, $purchaseDateTo);
+
+        $group = [$table.'.location_id', $table.'.category_id'];
+        $columns = [
+            $table.'.location_id as location_id',
+            $table.'.category_id',
+            DB::raw('COUNT(*) as total'),
+        ];
+        if ($withStatus) {
+            $group[] = $table.'.status_id';
+            $columns[] = $table.'.status_id';
+        }
+
+        $rows = $query->groupBy($group)->select($columns)->get();
+
+        return $this->indexGroupedCounts($rows, $withStatus);
+    }
+
+    private function limitPurchaseDate($query, $column, $from, $to)
+    {
+        if (!is_null($from)) {
+            $query->where($column, '>=', $from);
+        }
+        if (!is_null($to)) {
+            $query->where($column, '<=', $to);
+        }
+    }
+
+    private function indexGroupedCounts($rows, $withStatus)
+    {
+        $indexed = [];
+        foreach ($rows as $row) {
+            $locationId = $row->location_id;
+            $categoryId = $row->category_id;
+            if (!isset($indexed[$locationId][$categoryId])) {
+                $indexed[$locationId][$categoryId] = ['total' => 0, 'status' => []];
+            }
+            $total = (int) $row->total;
+            $indexed[$locationId][$categoryId]['total'] += $total;
+            if ($withStatus) {
+                $indexed[$locationId][$categoryId]['status'][$row->status_id] = $total;
+            }
+        }
+
+        return $indexed;
     }
 
     private function getReportAssestByCategory($category)
@@ -395,8 +429,8 @@ class DashboardService
         $where = ' WHERE true ';
 
         if ($from && $to) {
-            $where .= " AND cast(action_logs.created_at as date) >= cast(:from as date)
-                                 AND cast(action_logs.created_at as date) <=  cast(:to as date)";
+            $where .= " AND action_logs.created_at >= CAST(:from AS DATE)
+                                 AND action_logs.created_at < DATE_ADD(CAST(:to AS DATE), INTERVAL 1 DAY)";
         }
 
         $query = 'SELECT g.*, l.name as location_name
