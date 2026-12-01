@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use App\Http\Requests\ImageUploadRequest;
 use App\Models\Webhook;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\ConnectionException;
 use App\Models\WebhookLog;
 class ClientAssetsController extends Controller
 {
@@ -318,18 +319,23 @@ class ClientAssetsController extends Controller
             ],
         ];
 
-        $response = Http::withHeaders([
-            'Content-Type' => 'application/json',
-        ])->post($webhook->url, $payload);
+        try {
+            $response = Http::timeout(5)->withHeaders([
+                'Content-Type' => 'application/json',
+            ])->post($webhook->url, $payload);
 
-        $success = $response->successful();
-        $status_message = $success ? 'Webhook sent successfully' : 'Webhook failed to send';
+            $status_code = $response->status();
+            $status_message = $response->successful() ? 'Webhook sent successfully' : 'Webhook failed to send';
+        } catch (ConnectionException $e) {
+            $status_code = 500;
+            $status_message = 'Webhook failed to send: ' . $e->getMessage();
+        }
 
         WebhookLog::create([
             'webhook_id' => $webhook->id,
             'url' => $webhook->url,
             'message' => $messageText,
-            'status_code' => $response->status(),
+            'status_code' => $status_code,
             'response' => $status_message,
             'asset' => $item->name,
             'type' => $type,
