@@ -70,108 +70,6 @@ class DashboardService
         });
     }
 
-    public function addCategoriesToLocation($location, $categories)
-    {
-        $location['categories'] =
-            $this->mapStatusToCategory(
-                $location['rtd_assets'],
-                $categories,
-                $location['rtd_consumables'],
-                $location['rtd_accessories'],
-                $location['rtd_tools'],
-                $location['rtd_digital_signatures'],
-                $location['rtd_client_assets'],
-            );
-        return $location;
-    }
-
-    public function mapStatusToCategory($assets, $categories, $consumables, $accessories, $tools, $digital_signatures, $client_assets)
-    {
-        $status_labels = Statuslabel::select([
-            'id',
-            'name',
-        ])->get();
-        return ($categories->map(function ($category) use ($status_labels, $assets, $consumables, $accessories, $tools, $digital_signatures, $client_assets) {
-            return clone $this->addStatusToCategory($assets, $category, $status_labels, $consumables, $accessories, $tools, $digital_signatures, $client_assets);
-        }));
-    }
-
-    public function addStatusToCategory($assets, $category, $status_labels, $consumables, $accessories, $tools, $digital_signatures, $client_assets)
-    {
-        if ($assets->isEmpty()) {
-            $category['assets_count'] = 0;
-        } else {
-            $assets = (new Asset)->scopeInCategory($assets->toQuery(), $category['id'])->get();
-            $category['assets_count'] = count($assets);
-        }
-        if ($consumables->isEmpty()) {
-            $category['consumables_count'] = 0;
-        } else {
-            $consumables = (new Consumable)->scopeInCategory($consumables->toQuery(), $category['id'])->get();
-            $category['consumables_count'] = count($consumables);
-        }
-
-        if ($accessories->isEmpty()) {
-            $category['accessories_count'] = 0;
-        } else {
-            $accessories = (new Accessory)->scopeInCategory($accessories->toQuery(), $category['id'])->get();
-            $category['accessories_count'] = count($accessories);
-        }
-
-        if ($tools->isEmpty()) {
-            $category['tools_count'] = 0;
-        } else {
-            $tools = (new Tool)->scopeInCategory($tools->toQuery(), $category['id'])->get();
-            $category['tools_count'] = count($tools);
-        }
-
-        if ($digital_signatures->isEmpty()) {
-            $category['digital_signatures_count'] = 0;
-        } else {
-            $digital_signatures = (new DigitalSignatures)->scopeInCategory($digital_signatures->toQuery(), $category['id'])->get();
-            $category['digital_signatures_count'] = count($digital_signatures);
-        }
-
-        if ($client_assets->isEmpty()) {
-            $category['client_assets_count'] = 0;
-        } else {
-            $client_assets = (new Asset)->scopeInCategory($client_assets->toQuery(), $category['id'], true)->get();
-            $category['client_assets_count'] = count($client_assets);
-        }
-
-        $status_labels = $this->mapValueToStatusLabels($assets, $consumables, $accessories, $tools, $digital_signatures, $client_assets, $status_labels);
-        $category['status_labels'] = $status_labels;
-
-        return $category;
-    }
-
-    public function mapValueToStatusLabels($assets, $consumables, $accessories, $tools, $digital_signatures, $client_assets, $status_labels)
-    {
-        return $status_labels->map(function ($status_label) use ($assets, $consumables, $accessories, $tools, $digital_signatures, $client_assets) {
-            return clone $this->addValueToStatusLabel($assets, $consumables, $accessories, $tools, $digital_signatures, $client_assets, $status_label);
-        });
-    }
-
-    public function addValueToStatusLabel($assets, $consumables, $accessories, $tools, $digital_signatures, $client_assets, $status_label)
-    {
-        $assets_by_status = (new Asset)->scopeByStatusId($assets, $status_label['id']);
-        $consumables_by_status = (new Consumable)->scopeByStatusId($consumables, $status_label['id']);
-        $accessories_by_status = (new Accessory)->scopeByStatusId($accessories, $status_label['id']);
-        $tools_by_status = (new Tool)->scopeByStatusId($tools, $status_label['id']);
-        $digital_signaturess_by_status = (new DigitalSignatures)->scopeByStatusId($digital_signatures, $status_label['id']);
-        $client_assets_by_status = (new Asset)->scopeByStatusId($client_assets, $status_label['id'], true);
-
-
-        $status_label['assets_count'] = count($assets_by_status->toArray());
-        $status_label['consumables_count'] = count($consumables_by_status->toArray());
-        $status_label['accessories_count'] = count($accessories_by_status->toArray());
-        $status_label['tools_count'] = count($tools_by_status->toArray());
-        $status_label['digital_signatures_count'] = count($digital_signaturess_by_status->toArray());
-        $status_label['client_assets_count'] = count($client_assets_by_status->toArray());
-
-        return $status_label;
-    }
-
     public function getTotalAsset()
     {
         $counts['asset'] = \App\Models\Asset::count();
@@ -217,7 +115,7 @@ class DashboardService
      */
     private function categoryCountsByLocation(array $locationIds, $purchaseDateFrom, $purchaseDateTo)
     {
-        $empty = [
+        $counts = [
             'assets' => [],
             'consumables' => [],
             'accessories' => [],
@@ -226,17 +124,17 @@ class DashboardService
             'client_assets' => [],
         ];
         if ($locationIds === []) {
-            return $empty;
+            return $counts;
         }
 
-        $empty['assets'] = $this->groupAssetCounts($locationIds, $purchaseDateFrom, $purchaseDateTo, false);
-        $empty['client_assets'] = $this->groupAssetCounts($locationIds, $purchaseDateFrom, $purchaseDateTo, true);
-        $empty['tools'] = $this->groupDirectCounts(Tool::query(), 'tools', $locationIds, $purchaseDateFrom, $purchaseDateTo, true);
-        $empty['digital_signatures'] = $this->groupDirectCounts(DigitalSignatures::query(), 'digital_signatures', $locationIds, $purchaseDateFrom, $purchaseDateTo, true);
-        $empty['accessories'] = $this->groupDirectCounts(Accessory::query(), 'accessories', $locationIds, $purchaseDateFrom, $purchaseDateTo, false);
-        $empty['consumables'] = $this->groupDirectCounts(Consumable::query(), 'consumables', $locationIds, $purchaseDateFrom, $purchaseDateTo, false);
+        $counts['assets'] = $this->groupAssetCounts($locationIds, $purchaseDateFrom, $purchaseDateTo, false);
+        $counts['client_assets'] = $this->groupAssetCounts($locationIds, $purchaseDateFrom, $purchaseDateTo, true);
+        $counts['tools'] = $this->groupDirectCounts(Tool::query(), 'tools', $locationIds, $purchaseDateFrom, $purchaseDateTo, true);
+        $counts['digital_signatures'] = $this->groupDirectCounts(DigitalSignatures::query(), 'digital_signatures', $locationIds, $purchaseDateFrom, $purchaseDateTo, true);
+        $counts['accessories'] = $this->groupDirectCounts(Accessory::query(), 'accessories', $locationIds, $purchaseDateFrom, $purchaseDateTo, false);
+        $counts['consumables'] = $this->groupDirectCounts(Consumable::query(), 'consumables', $locationIds, $purchaseDateFrom, $purchaseDateTo, false);
 
-        return $empty;
+        return $counts;
     }
 
     private function groupAssetCounts(array $locationIds, $purchaseDateFrom, $purchaseDateTo, $external)
@@ -429,8 +327,8 @@ class DashboardService
         $where = ' WHERE true ';
 
         if ($from && $to) {
-            $where .= " AND action_logs.created_at >= CAST(:from AS DATE)
-                                 AND action_logs.created_at < DATE_ADD(CAST(:to AS DATE), INTERVAL 1 DAY)";
+            $where .= " AND cast(action_logs.created_at as date) >= cast(:from as date)
+                                 AND cast(action_logs.created_at as date) <=  cast(:to as date)";
         }
 
         $query = 'SELECT g.*, l.name as location_name

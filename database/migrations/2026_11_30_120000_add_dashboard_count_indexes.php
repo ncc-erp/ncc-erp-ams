@@ -36,10 +36,6 @@ class AddDashboardCountIndexes extends Migration
                 'digital_signatures_dashboard_count_index'
             );
         });
-
-        Schema::table('action_logs', function (Blueprint $table) {
-            $table->index(['item_type', 'created_at'], 'action_logs_dashboard_created_index');
-        });
     }
 
     public function down()
@@ -58,9 +54,6 @@ class AddDashboardCountIndexes extends Migration
         });
         Schema::table('digital_signatures', function (Blueprint $table) {
             $table->dropIndex('digital_signatures_dashboard_count_index');
-        });
-        Schema::table('action_logs', function (Blueprint $table) {
-            $table->dropIndex('action_logs_dashboard_created_index');
         });
     }
 }
