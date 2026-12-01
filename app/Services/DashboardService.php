@@ -139,6 +139,7 @@ class DashboardService
 
     private function groupAssetCounts(array $locationIds, $purchaseDateFrom, $purchaseDateTo, $external)
     {
+        // Assets have no category_id of their own; the category comes from the asset model.
         $query = Asset::query()
             ->join('models', 'models.id', '=', 'assets.model_id')
             ->whereIn('assets.rtd_location_id', $locationIds)
@@ -168,6 +169,7 @@ class DashboardService
             $table.'.category_id',
             DB::raw('COUNT(*) as total'),
         ];
+        // Accessories and consumables have no status_id column, so they only get a total.
         if ($withStatus) {
             $group[] = $table.'.status_id';
             $columns[] = $table.'.status_id';
