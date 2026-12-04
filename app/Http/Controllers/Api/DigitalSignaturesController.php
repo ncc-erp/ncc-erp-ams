@@ -14,9 +14,12 @@ use Throwable;
 use App\Models\Webhook;
 use Illuminate\Support\Facades\Http;
 use App\Models\WebhookLog;
+use App\Http\Traits\AuthorizesAssigneeActions;
 
 class DigitalSignaturesController extends Controller
 {
+    use AuthorizesAssigneeActions;
+
     private $digitalSignatureService;
     public function __construct(
         DigitalSignatureService $digitalSignatureService
@@ -32,7 +35,10 @@ class DigitalSignaturesController extends Controller
 
     public function getTotalDetail(request $request)
     {
-        $this->authorize('view', DigitalSignatures::class);
+        // "user_list" limits the totals to tokens assigned to Auth::id(), which any user may see.
+        if (! $request->has('user_list')) {
+            $this->authorize('view', DigitalSignatures::class);
+        }
         $data = $this->digitalSignatureService->getTotalDetail($request->all());
         return response()->json(Helper::formatStandardApiResponse($data['status'], $data['payload'], $data['message']));
     }
@@ -62,8 +68,8 @@ class DigitalSignaturesController extends Controller
 
     public function update(Request $request, int $id)
     {
-        $this->authorize('update', DigitalSignatures::class);
         $digital_signature = DigitalSignatures::find($id);
+        $this->authorizeUpdateOrAssignee($request, DigitalSignatures::class, [$digital_signature]);
         $data = $this->digitalSignatureService->update($request->all(), $id);
 
         if ($request->assigned_status === config('enum.assigned_status.ACCEPT')) {
@@ -264,7 +270,7 @@ class DigitalSignaturesController extends Controller
 
     public function assign(Request $request)
     {
-        $this->authorize('view', Tool::class);
+        // No permission needed: the list is always limited to tokens assigned to Auth::id().
         $data = $this->digitalSignatureService->assign($request->all());
         return (new DigitalSignaturesTransformer())->transformSignatures($data['digital_signatures'], $data['total']);
     }

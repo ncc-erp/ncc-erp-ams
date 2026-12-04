@@ -47,6 +47,7 @@ use App\Jobs\SendRejectAllocateMail;
 use App\Jobs\SendRejectRevokeMail;
 use App\Models\Category;
 use App\Models\Webhook;
+use App\Http\Traits\AuthorizesAssigneeActions;
 use Illuminate\Support\Facades\Http;
 use App\Models\WebhookLog;
 use Illuminate\Support\Facades\Log;
@@ -60,6 +61,8 @@ use Illuminate\Support\Facades\Log;
 
 class AssetsController extends Controller
 {
+    use AuthorizesAssigneeActions;
+
     /**
      * Returns JSON listing of all assets
      *
@@ -724,7 +727,10 @@ class AssetsController extends Controller
             $asset = Asset::with('assetstatus')->with('assignedTo')->withTrashed()
                 ->withCount('checkins as checkins_count', 'checkouts as checkouts_count', 'userRequests as user_requests_count')->findOrFail($id)
         ) {
-            $this->authorize('view', $asset);
+            // Regular users may view the detail of assets assigned to them (detail-device page).
+            if (! $this->isAssignedToCurrentUser($asset)) {
+                $this->authorize('view', $asset);
+            }
 
             return (new AssetsTransformer)->transformAsset($asset, $request->input('components'));
         }
@@ -753,8 +759,8 @@ class AssetsController extends Controller
             $transformer = 'App\Http\Transformers\DepreciationReportTransformer';
             $this->authorize('reports.view');
         } else {
+            // No asset permission needed: results are always limited to assets assigned to Auth::id().
             $transformer = 'App\Http\Transformers\AssetsTransformer';
-            $this->authorize('index', Asset::class);
         }
 
 
@@ -1180,7 +1186,7 @@ class AssetsController extends Controller
      */
     public function update(ImageUploadRequest $request, $id)
     {
-        $this->authorize('update', Asset::class);
+        $this->authorizeUpdateOrAssignee($request, Asset::class, [Asset::find($id)]);
 
         if ($asset = Asset::find($id)) {
             $asset->fill($request->all());
@@ -1338,7 +1344,9 @@ class AssetsController extends Controller
 
     public function multiUpdate(ImageUploadRequest $request)
     {
-        $this->authorize('update', Asset::class);
+        $this->authorizeUpdateOrAssignee($request, Asset::class, array_map(function ($id) {
+            return Asset::find($id);
+        }, (array) $request->assets));
         $asset_ids = $request->assets;
         $asset_names = null;
         $assets = array();
@@ -2165,7 +2173,8 @@ class AssetsController extends Controller
 
     public function getAssignedTotalDetail(Request $request)
     {
-        $this->authorize('view', Asset::class);
+        // Totals are scoped to Auth::id(); only users who can view all assets may pass another user_id.
+        $canViewAllAssets = Gate::allows('view', Asset::class);
 
         $user_id = Auth::id();
         $query = \App\Models\Asset::query()
@@ -2176,7 +2185,7 @@ class AssetsController extends Controller
             $query->where('name', 'like', '%' . $search . '%');
         }
 
-        if ($request->filled('user_id')) {
+        if ($canViewAllAssets && $request->filled('user_id')) {
             $user_id = $request->input('user_id');
             $query->where('user_id', $user_id);
         }

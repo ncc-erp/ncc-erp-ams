@@ -22,6 +22,12 @@ use Watson\Validating\ValidatingTrait;
 
 class User extends SnipeModel implements AuthenticatableContract, AuthorizableContract, CanResetPasswordContract, HasLocalePreference
 {
+    /**
+     * Permissions for a regular staff user. Must NOT contain "superuser":"1" — Snipe-IT treats
+     * superuser as the highest privilege. Admin rights come from the "admin"/"branchadmin" flags.
+     */
+    const DEFAULT_PERMISSIONS = '{"superuser":"0","admin":"0","self.two_factor":"1","self.checkout_assets":"1"}';
+
     use HasFactory;
 
     protected $presenter = \App\Presenters\UserPresenter::class;
@@ -172,7 +178,9 @@ class User extends SnipeModel implements AuthenticatableContract, AuthorizableCo
      */
     public function hasAccess($section)
     {
-        if ($this->isSuperUser() || $this->isBranchAdmin()) {
+        // NOTE: in AMS the "superuser" flag marks a regular staff user (see /users/me role mapping
+        // and the frontend), so it must NOT grant blanket access. Only admin / branchadmin do.
+        if ($this->isAdmin() || $this->isBranchAdmin()) {
             return true;
         }
 

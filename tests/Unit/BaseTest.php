@@ -23,7 +23,9 @@ class BaseTest extends TestCase
     protected function signIn($user = null)
     {
         if (! $user) {
-            $user = User::factory()->superuser()->create([
+            // "superuser" is a regular user in AMS; tests need full access.
+            $user = User::factory()->create([
+                'permissions' => '{"superuser":"1","admin":"1"}',
                 'location_id' => $this->createValidLocation()->id,
             ]);
         }

@@ -47,7 +47,7 @@ class UserFactory extends Factory
                 'last_name' => 'User',
                 'username' => 'admin',
                 'avatar' => '1.jpg',
-                'permissions' => '{"superuser":"1"}',
+                'permissions' => '{"superuser":"1","admin":"1"}',
             ];
         });
     }
@@ -61,7 +61,7 @@ class UserFactory extends Factory
                 'username' => 'snipe',
                 'avatar' => '2.jpg',
                 'email' => 'snipe@snipe.net',
-                'permissions' => '{"superuser":"1"}',
+                'permissions' => '{"superuser":"1","admin":"1"}',
             ];
         });
     }

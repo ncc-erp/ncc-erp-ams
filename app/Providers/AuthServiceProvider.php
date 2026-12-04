@@ -191,8 +191,9 @@ class AuthServiceProvider extends ServiceProvider
         // --------------------------------
         // If this condition is true, ANYTHING else below will be assumed
         // to be true. This can cause weird blade behavior.
+        // In AMS the "superuser" flag marks a regular staff user, so only admins bypass checks.
         Gate::before(function ($user) {
-            if ($user->isSuperUser()) {
+            if ($user->isAdmin()) {
                 return true;
             }
         });

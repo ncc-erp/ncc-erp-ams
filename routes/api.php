@@ -32,7 +32,8 @@ Route::group(['prefix' => 'v1', 'middleware' => ['api', 'throttle:' . config('ap
             404
         );
     });
-    Route::get('customer-project', [CustomerProjectController::class , 'index',]);
+    // Customer/project data is admin-only (BB: missing authorization).
+    Route::get('customer-project', [CustomerProjectController::class , 'index',])->middleware('can:admin');
 
     /**
      * Account routes
@@ -1189,7 +1190,7 @@ Route::group(['prefix' => 'v1', 'middleware' => ['api', 'throttle:' . config('ap
                 Api\SyncListUserFromHRMController::class,
                 'syncListUser'
             ]
-        )->name('api.users.syncListUser');
+        )->middleware('can:admin')->name('api.users.syncListUser');
 
         Route::get('/list-user-type',
             [
@@ -1384,7 +1385,7 @@ Route::group(['prefix' => 'v1', 'middleware' => ['api', 'throttle:' . config('ap
      * assetHistory API routes
      */
 
-    Route::group(['prefix' => 'asset-history'], function () {
+    Route::group(['prefix' => 'asset-history', 'middleware' => 'can:admin'], function () {
         // api cấp phát - thu hồi
         Route::get(
             '/',
@@ -1437,7 +1438,7 @@ Route::group(['prefix' => 'v1', 'middleware' => ['api', 'throttle:' . config('ap
     /**
      * DashBoard routes
      */
-    Route::group(['prefix' => 'dashboard'], function () {
+    Route::group(['prefix' => 'dashboard', 'middleware' => 'can:admin'], function () {
         Route::get(
             '/',
             [
@@ -1454,7 +1455,7 @@ Route::group(['prefix' => 'v1', 'middleware' => ['api', 'throttle:' . config('ap
         );
     }); // end dashboards api routes
 
-    Route::group(['prefix' => 'all_dashboard'], function () {
+    Route::group(['prefix' => 'all_dashboard', 'middleware' => 'can:admin'], function () {
         Route::get(
             '/',
             [
@@ -1467,7 +1468,7 @@ Route::group(['prefix' => 'v1', 'middleware' => ['api', 'throttle:' . config('ap
     /**
      * Finfast routes
      */
-    Route::group(['prefix' => 'finfast'], function () {
+    Route::group(['prefix' => 'finfast', 'middleware' => 'can:admin'], function () {
         Route::get(
             '/',
             [
@@ -1522,7 +1523,7 @@ Route::group(['prefix' => 'v1', 'middleware' => ['api', 'throttle:' . config('ap
     /**
      * Request routes
      */
-    Route::group(['prefix' => 'finfast-request'], function () {
+    Route::group(['prefix' => 'finfast-request', 'middleware' => 'can:admin'], function () {
         Route::post(
             '/',
             [

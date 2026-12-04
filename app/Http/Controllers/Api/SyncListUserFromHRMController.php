@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class SyncListUserFromHRMController extends Controller
 {
-    private const DEFAULT_USER_PERMISSIONS = '{"superuser":"0","admin":"0","self.two_factor":"1","self.checkout_assets":"1"}';
+    private const DEFAULT_USER_PERMISSIONS = User::DEFAULT_PERMISSIONS;
     private const EMAIL_PARTS_COUNT = 2;
 
     protected Client $client;

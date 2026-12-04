@@ -13,9 +13,12 @@ use Throwable;
 use App\Models\Webhook;
 use Illuminate\Support\Facades\Http;
 use App\Models\WebhookLog;
+use App\Http\Traits\AuthorizesAssigneeActions;
 
 class ToolController extends Controller
 {
+    use AuthorizesAssigneeActions;
+
     private $toolService;
     public function __construct(ToolService $toolService)
     {
@@ -59,7 +62,7 @@ class ToolController extends Controller
 
     public function update(Request $request, $id)
     {
-        $this->authorize('update', Tool::class);
+        $this->authorizeUpdateOrAssignee($request, Tool::class, [Tool::find($id)]);
         try {
             $tool = Tool::find($id);
             $data = $this->toolService->update($request->all(), $id);
@@ -281,7 +284,7 @@ class ToolController extends Controller
 
     public function assign(Request $request)
     {
-        $this->authorize('view', Tool::class);
+        // No tool permission needed: the list is always limited to tools assigned to Auth::id().
         $data = $this->toolService->getToolAssignList($request->all());
         return (new ToolsTransformer)->transformTools($data['tools'], $data['total']);
     }
