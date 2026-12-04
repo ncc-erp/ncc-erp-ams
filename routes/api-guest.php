@@ -19,14 +19,6 @@ use Illuminate\Support\Facades\Route;
 
 Route::group(['prefix' => 'v1', 'middleware' => ['throttle:'.config('app.api_throttle_per_minute').',1']], function () {
 
-    Route::post('auth/google',
-    [
-        Api\UsersController::class,
-        'loginGoogleV2'
-    ]
-    
-);
-
     Route::post('auth/login',
     [
             Api\UsersController::class,
